@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duelo no Ritmo — Rafael vs Ruan</title>
+<style>
+:root{--yellow:#ffd447;--pink:#ff4f91;--blue:#52d7ff;--ink:#10111b}
+*{box-sizing:border-box}body{margin:0;background:#090a12;color:#fff;font-family:system-ui,Segoe UI,Arial,sans-serif;min-height:100vh;display:grid;place-items:center}
+button{font:inherit;cursor:pointer;border:0}
+.shell{width:min(1120px,96vw);padding:14px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px}
+.logo{font-weight:1000;letter-spacing:2px;font-size:clamp(18px,3vw,30px);text-shadow:3px 3px #a22}.logo span{color:var(--yellow)}
+.hint{font-size:12px;color:#b9bdcf}
+.stage{position:relative;overflow:hidden;border:4px solid #fff;border-radius:12px;background:#17182b;box-shadow:0 12px 50px #0009;aspect-ratio:16/9;min-height:430px}
+canvas{width:100%;height:100%;display:block}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#090a12d9;padding:20px}
+.panel{width:min(560px,95%);text-align:center;background:#17192b;border:3px solid var(--yellow);box-shadow:8px 8px 0 #000;border-radius:10px;padding:clamp(18px,4vw,34px)}
+h1{font-size:clamp(28px,5vw,52px);line-height:1;margin:0 0 8px;text-shadow:4px 4px #a22}
+.sub{color:#c5c9da;margin:8px 0 20px}
+.btn{display:block;width:100%;margin:10px 0;padding:13px 18px;border:2px solid #fff;border-radius:7px;background:var(--yellow);color:#17121a;font-weight:900;letter-spacing:1px;box-shadow:4px 4px 0 #000}
+.btn.secondary{background:#30334b;color:white}.btn:hover{transform:translate(-1px,-1px);filter:brightness(1.1)}
+.citygrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:16px}
+.city{padding:12px;border:2px solid #60647d;background:#24263a;color:white;border-radius:7px;text-align:left;font-weight:800}
+.city small{display:block;color:#bfc4d7;font-weight:500;margin-top:3px}
+.city.active{border-color:var(--yellow);background:#494022}
+.hud{position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;gap:10px;pointer-events:none;text-shadow:2px 2px #000;font-weight:900}
+.hud .pill{background:#111c;padding:7px 11px;border:1px solid #ffffff55;border-radius:6px}
+.controls{position:absolute;bottom:9px;left:0;right:0;text-align:center;color:#fff;background:#080914aa;padding:5px;font-size:12px;pointer-events:none}
+#gameOver .panel{border-color:var(--pink)}
+@media(max-width:650px){.stage{min-height:520px;aspect-ratio:4/5}.citygrid{grid-template-columns:1fr 1fr}.hint{display:none}.hud{font-size:12px}.controls{font-size:10px}}
+</style>
+</head>
+<body>
+<div class="shell">
+ <div class="top"><div class="logo">DUelo <span>NO RITMO</span></div><div class="hint">RAFAEL 🆚 RUAN · jogo de ritmo em pixel art</div></div>
+ <div class="stage">
+  <canvas id="game" width="960" height="540" aria-label="Jogo de ritmo"></canvas>
+  <div class="overlay" id="menu">
+   <div class="panel">
+    <h1>DUelo NO<br><span style="color:var(--yellow)">RITMO!</span></h1>
+    <p class="sub">Rafael, o São-Paulino, contra Ruan. Escolha uma cidade brasileira e mostre seu ritmo.</p>
+    <button class="btn" id="start">JOGAR</button>
+    <button class="btn secondary" id="how">COMO JOGAR</button>
+    <p class="hint">Use ← ↓ ↑ → ou WASD no tempo certo.</p>
+   </div>
+  </div>
+  <div class="overlay" id="levels" style="display:none">
+   <div class="panel">
+    <h1>ESCOLHA A FASE</h1><p class="sub">Cada cidade tem seu próprio cenário e velocidade.</p>
+    <div class="citygrid" id="citygrid"></div>
+    <button class="btn secondary" id="back">VOLTAR</button>
+   </div>
+  </div>
+  <div class="overlay" id="help" style="display:none">
+   <div class="panel"><h1>COMO JOGAR</h1>
+    <p class="sub">As setas coloridas descem pela tela. Aperte a tecla correspondente quando a nota chegar à linha de acerto.</p>
+    <p>← A / ← &nbsp; ↓ S / ↓ &nbsp; ↑ W / ↑ &nbsp; → D / →</p>
+    <p>Acertos seguidos aumentam seu combo e sua pontuação. Errar tira vida!</p>
+    <button class="btn" id="helpback">ENTENDI</button>
+   </div>
+  </div>
+  <div class="overlay" id="gameOver" style="display:none">
+   <div class="panel"><h1 id="resultTitle">FIM DE JOGO</h1><p class="sub" id="resultText"></p>
+    <button class="btn" id="again">JOGAR DE NOVO</button><button class="btn secondary" id="levelsAgain">ESCOLHER OUTRA CIDADE</button>
+   </div>
+  </div>
+  <div class="hud" id="hud" style="display:none">
+   <div class="pill" id="cityHud">📍 SÃO PAULO</div><div class="pill" id="scoreHud">PONTOS: 0</div><div class="pill" id="comboHud">COMBO: 0</div><div class="pill" id="lifeHud">♥♥♥♥♥</div>
+  </div>
+  <div class="controls" id="controls" style="display:none">A / S / W / D ou ← / ↓ / ↑ / → · ESC para pausar</div>
+ </div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+const cities=[
+ {name:'São Paulo',tag:'Asfalto, neon e correria',sky:'#25264d',ground:'#34334a',speed:1},
+ {name:'Rio de Janeiro',tag:'Praia, morro e sol',sky:'#4bafe0',ground:'#e4b66d',speed:1.08},
+ {name:'Salvador',tag:'Pelourinho e cores',sky:'#e78b57',ground:'#7a4d5e',speed:1.12},
+ {name:'Brasília',tag:'Concreto e céu aberto',sky:'#83c7e8',ground:'#777d8b',speed:1.16},
+ {name:'Recife',tag:'Pontes e maré',sky:'#4c9fae',ground:'#d2a66e',speed:1.2},
+ {name:'Manaus',tag:'Verde da Amazônia',sky:'#367f66',ground:'#31583e',speed:1.24}
+];
+let city=cities[0],notes=[],score=0,combo=0,best=0,life=5,started=false,paused=false,ended=false,startTime=0,lastSpawn=0,hitFlash=0,missFlash=0,beat=0;
+const lanes=['←','↓','↑','→'],colors=['#ff5b76','#5bdc91','#59caff','#ffd34d'],keys=['ArrowLeft','ArrowDown','ArrowUp','ArrowRight','a','s','w','d'];
+const laneX=[360,440,520,600],hitY=415;
+const ruan=new Image(),rafael=new Image();ruan.src='assets/ruan.png';rafael.src='assets/rafael.png';
+function show(id){['menu','levels','help','gameOver'].forEach(x=>$(x).style.display=x===id?'flex':'none')}
+function drawBackground(t=0){
+ ctx.fillStyle=city.sky;ctx.fillRect(0,0,960,540);
+ // pixel skyline
+ for(let i=0;i<15;i++){let x=i*72-((t*.018)%72),h=70+(i*37%120);ctx.fillStyle=i%2?'#171d35':'#22243e';ctx.fillRect(x,280-h,58,h+100);
+  for(let wy=0;wy<4;wy++)for(let wx=0;wx<3;wx++){ctx.fillStyle='#ffd96a';ctx.fillRect(x+10+wx*15,290-h+wy*24,6,9)}}
+ ctx.fillStyle=city.ground;ctx.fillRect(0,380,960,160);
+ ctx.fillStyle='#151625';ctx.fillRect(0,380,960,12);
+ for(let x=-((t*.35)%100);x<1000;x+=100){ctx.fillStyle='#f5d36a';ctx.fillRect(x,450,48,6)}
+ // stage lights
+ for(let i=0;i<6;i++){ctx.fillStyle=i%2?'#ff4f91':'#55ddff';ctx.globalAlpha=.16;ctx.beginPath();ctx.moveTo(480,0);ctx.lineTo(i*190-100,390);ctx.lineTo(i*190+20,390);ctx.fill();ctx.globalAlpha=1}
+}
+function drawCharacter(img,x,y,w,h,flip=false){
+ if(img.complete&&img.naturalWidth){ctx.save();if(flip){ctx.translate(x+w,0);ctx.scale(-1,1);ctx.drawImage(img,0,y,w,h)}else ctx.drawImage(img,x,y,w,h);ctx.restore()}
+ else{ctx.fillStyle='#333';ctx.fillRect(x,y,w,h)}
+}
+function draw(t=0){
+ drawBackground(t);
+ // character platforms and labels
+ ctx.fillStyle='#111827';ctx.fillRect(65,375,255,15);ctx.fillRect(640,375,255,15);
+ drawCharacter(ruan,95,170,205,205,false);drawCharacter(rafael,660,150,205,225,true);
+ ctx.fillStyle='white';ctx.font='bold 23px monospace';ctx.textAlign='center';ctx.fillText('RUAN',195,420);ctx.fillText('RAFAEL · SPFC',760,420);
+ ctx.font='bold 15px monospace';ctx.fillStyle='#ffe06b';ctx.fillText('DESAFIANTE',195,444);ctx.fillStyle='#ff708d';ctx.fillText('SÃO-PAULINO',760,444);
+ // receptors
+ for(let i=0;i<4;i++){ctx.fillStyle=colors[i]+'33';ctx.fillRect(laneX[i]-26,hitY-26,52,52);ctx.strokeStyle=colors[i];ctx.lineWidth=4;ctx.strokeRect(laneX[i]-26,hitY-26,52,52);ctx.fillStyle=colors[i];ctx.font='bold 35px monospace';ctx.fillText(lanes[i],laneX[i],hitY+12)}
+ // notes
+ for(const n of notes){if(n.hit)continue;ctx.fillStyle=colors[n.lane];ctx.shadowColor=colors[n.lane];ctx.shadowBlur=15;ctx.fillRect(laneX[n.lane]-19,n.y-19,38,38);ctx.shadowBlur=0;ctx.fillStyle='#141625';ctx.font='bold 25px monospace';ctx.fillText(lanes[n.lane],laneX[n.lane],n.y+9)}
+ if(hitFlash>0){ctx.fillStyle='#fff';ctx.globalAlpha=hitFlash*.12;ctx.fillRect(0,0,960,540);ctx.globalAlpha=1;hitFlash-=.06}
+ if(missFlash>0){ctx.fillStyle='#ff334d';ctx.globalAlpha=missFlash*.12;ctx.fillRect(0,0,960,540);ctx.globalAlpha=1;missFlash-=.05}
+}
+function reset(){notes=[];score=0;combo=0;life=5;best=0;started=true;paused=false;ended=false;startTime=performance.now();lastSpawn=0;beat=0;hitFlash=missFlash=0;$('hud').style.display='flex';$('controls').style.display='block';$('gameOver').style.display='none';updateHud()}
+function updateHud(){$('cityHud').textContent='📍 '+city.name.toUpperCase();$('scoreHud').textContent='PONTOS: '+score;$('comboHud').textContent='COMBO: '+combo;$('lifeHud').textContent='♥'.repeat(life)+'♡'.repeat(5-life)}
+function beep(freq=440){try{let ac=window.audioCtx||(window.audioCtx=new(window.AudioContext||window.webkitAudioContext)());let o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=freq;g.gain.setValueAtTime(.07,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.11);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch(e){}}
+function spawn(now){let lane=Math.floor(Math.random()*4);notes.push({lane,y:-30,speed:3.2*city.speed,hit:false});lastSpawn=now}
+function miss(){combo=0;life--;missFlash=1;beep(110);updateHud();if(life<=0)finish(false)}
+function finish(win){ended=true;started=false;$('hud').style.display='none';$('controls').style.display='none';$('resultTitle').textContent=win?'CÊ VENCEU!':'FIM DE JOGO';$('resultText').textContent=`${city.name} · ${score.toLocaleString('pt-BR')} pontos · maior combo: ${best}`;show('gameOver')}
+function frame(now){
+ if(!started||paused){requestAnimationFrame(frame);return}
+ let elapsed=now-startTime;
+ if(now-lastSpawn>Math.max(410,790/city.speed))spawn(now);
+ for(const n of notes){if(!n.hit){n.y+=n.speed;if(n.y>hitY+52){n.hit=true;miss()}}}
+ notes=notes.filter(n=>!n.hit);
+ draw(elapsed);
+ if(elapsed>60000)finish(true);
+ updateHud();requestAnimationFrame(frame)
+}
+function hit(lane){if(!started||paused)return;let candidates=notes.filter(n=>!n.hit&&n.lane===lane).sort((a,b)=>Math.abs(a.y-hitY)-Math.abs(b.y-hitY));let n=candidates[0];if(n&&Math.abs(n.y-hitY)<65){n.hit=true;let d=Math.abs(n.y-hitY);let pts=d<20?300:d<42?180:100;score+=pts+Math.min(combo,30)*2;combo++;best=Math.max(best,combo);hitFlash=1;beep([330,392,440,523][lane]);updateHud()}else{miss()}}
+window.addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(k==='escape'&&started){paused=!paused;if(paused){$('resultTitle').textContent='PAUSADO';$('resultText').textContent='Pressione ESC para continuar.';$('gameOver').style.display='flex'}else $('gameOver').style.display='none';return}let lane=({arrowleft:0,a:0,arrowdown:1,s:1,arrowup:2,w:2,arrowright:3,d:3})[k];if(lane!==undefined){e.preventDefault();hit(lane)}});
+$('start').onclick=()=>{show('levels')};$('how').onclick=()=>show('help');$('helpback').onclick=()=>show('menu');$('back').onclick=()=>show('menu');
+cities.forEach((c,i)=>{let b=document.createElement('button');b.className='city'+(i===0?' active':'');b.innerHTML=`${i+1}. ${c.name}<small>${c.tag}</small>`;b.onclick=()=>{city=c;document.querySelectorAll('.city').forEach(x=>x.classList.remove('active'));b.classList.add('active');reset();show(null);requestAnimationFrame(frame)};$('citygrid').appendChild(b)});
+$('again').onclick=()=>{reset();show(null);requestAnimationFrame(frame)};$('levelsAgain').onclick=()=>{started=false;$('hud').style.display='none';$('controls').style.display='none';show('levels')};
+draw(); 
+})();
+</script>
+</body></html>
